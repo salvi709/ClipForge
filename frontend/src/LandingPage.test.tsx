@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 describe("ClipForge teaser landing page and routing", () => {
-  it("renders the mystery-driven landing sections, floating fragments, interactive previews, and legal routes", () => {
+  it("renders the mystery-driven landing sections, floating fragments, interactive previews, and legal routes", async () => {
     render(<RootRouter />);
 
     expect(
@@ -60,7 +60,7 @@ describe("ClipForge teaser landing page and routing", () => {
     fireEvent.click(screen.getByRole("link", { name: "Privacy Policy" }));
     expect(window.location.pathname).toBe("/privacy");
     expect(
-      screen.getByRole("heading", { name: "Privacy Policy" }),
+      await screen.findByRole("heading", { name: "Privacy Policy" }),
     ).toBeInTheDocument();
 
     fireEvent.click(
@@ -76,7 +76,7 @@ describe("ClipForge teaser landing page and routing", () => {
     fireEvent.click(screen.getByRole("button", { name: /Start Exploring/i }));
 
     expect(window.location.pathname).toBe("/app");
-    expect(screen.getByText("Engine disconnected")).toBeInTheDocument();
+    expect(await screen.findByText("Engine disconnected")).toBeInTheDocument();
     expect(
       screen.getByRole("button", { name: "Overview site" }),
     ).toBeInTheDocument();

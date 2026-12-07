@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ArrowUpRight, Layers2, Menu, X } from "lucide-react";
 import { LandingRoute } from "./landingData";
+import { prefetchWorkspace } from "../RootRouter";
 
 interface LandingNavbarProps {
   currentRoute: LandingRoute;
@@ -72,6 +73,8 @@ export default function LandingNavbar({
           <button
             type="button"
             className="primary cf-nav-cta"
+            onMouseEnter={prefetchWorkspace}
+            onFocus={prefetchWorkspace}
             onClick={() => onNavigate("/app")}
           >
             Explore ClipForge <ArrowUpRight size={15} />
@@ -108,6 +111,8 @@ export default function LandingNavbar({
               <button
                 type="button"
                 className="primary"
+                onMouseEnter={prefetchWorkspace}
+                onFocus={prefetchWorkspace}
                 onClick={() => {
                   setMobileOpen(false);
                   onNavigate("/app");

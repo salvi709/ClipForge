@@ -1,7 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import express, { type Request, type Response } from 'express';
+import zlib from 'node:zlib';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import {
   analyzeAudioTrack,
   buildSceneAnalysis,
@@ -188,8 +189,66 @@ async function runTranscriptionJob(
   }
 }
 
+function gzipMiddleware(req: Request, res: Response, next: NextFunction) {
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (req.method === 'HEAD' || !/\bgzip\b/i.test(acceptEncoding)) {
+    return next();
+  }
+
+  const originalJson = res.json.bind(res);
+  res.json = ((body: unknown) => {
+    const payload = JSON.stringify(body);
+    if (
+      res.headersSent ||
+      Buffer.byteLength(payload) < 512 ||
+      res.getHeader('Content-Encoding')
+    ) {
+      return originalJson(body);
+    }
+    const compressed = zlib.gzipSync(payload, { level: 6 });
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Encoding', 'gzip');
+    res.setHeader('Vary', 'Accept-Encoding');
+    res.setHeader('Content-Length', String(compressed.length));
+    return res.send(compressed);
+  }) as Response['json'];
+
+  const originalSendFile = res.sendFile.bind(res);
+  res.sendFile = ((filePath: string, ...args: unknown[]) => {
+    const ext = path.extname(filePath).toLowerCase();
+    const isCompressible = ['.html', '.js', '.css', '.svg', '.json', '.txt'].includes(ext);
+    if (!isCompressible || res.headersSent || res.getHeader('Content-Encoding')) {
+      return (originalSendFile as (...a: unknown[]) => void)(filePath, ...args);
+    }
+    fs.readFile(filePath, (err, data) => {
+      if (err) {
+        return (originalSendFile as (...a: unknown[]) => void)(filePath, ...args);
+      }
+      if (data.length < 1024) {
+        res.type(ext);
+        return res.send(data);
+      }
+      zlib.gzip(data, { level: 6 }, (zErr, compressed) => {
+        if (zErr) {
+          res.type(ext);
+          return res.send(data);
+        }
+        res.type(ext);
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Vary', 'Accept-Encoding');
+        res.setHeader('Content-Length', String(compressed.length));
+        return res.send(compressed);
+      });
+    });
+  }) as Response['sendFile'];
+
+  return next();
+}
+
 async function createServer() {
   const app = express();
+  app.disable('x-powered-by');
+  app.use(gzipMiddleware);
   const api = express.Router();
 
   // JSON parser for normal API routes (skip raw MP4 upload route)
@@ -446,13 +505,18 @@ async function createServer() {
     return res.json(discovery.result(row.id));
   });
 
-  api.get('/projects/:projectId/video', (req, res) => {
+  api.get('/projects/:projectId/video', async (req, res) => {
     const row = store.get(req.params.projectId);
-    if (!row || !row.source_path || !fs.existsSync(row.source_path)) {
+    if (!row || !row.source_path) {
       return httpError(res, 404, 'The local source video is missing.');
     }
-    const stat = fs.statSync(row.source_path);
-    const fileSize = stat.size;
+    let fileSize = 0;
+    try {
+      const stat = await fs.promises.stat(row.source_path);
+      fileSize = stat.size;
+    } catch {
+      return httpError(res, 404, 'The local source video is missing.');
+    }
     const range = req.headers.range;
     if (range) {
       const parts = range.replace(/bytes=/, '').split('-');
@@ -1067,8 +1131,16 @@ async function createServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'frontend/dist');
-    app.use(express.static(distDir));
+    app.use(
+      '/assets',
+      express.static(path.join(distDir, 'assets'), {
+        maxAge: '1y',
+        immutable: true,
+      })
+    );
+    app.use(express.static(distDir, { maxAge: '1h' }));
     app.get('*', (_req, res) => {
+      res.setHeader('Cache-Control', 'no-cache');
       res.sendFile(path.join(distDir, 'index.html'));
     });
   }

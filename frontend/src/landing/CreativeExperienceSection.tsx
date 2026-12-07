@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Captions, Crop, Scissors } from "lucide-react";
 import { LandingRoute } from "./landingData";
+import { prefetchWorkspace } from "../RootRouter";
 
 interface CreativeExperienceSectionProps {
   onNavigate: (route: LandingRoute, hash?: string) => void;
@@ -117,6 +118,8 @@ export default function CreativeExperienceSection({
             <button
               type="button"
               className="text-button cf-exp-link"
+              onMouseEnter={prefetchWorkspace}
+              onFocus={prefetchWorkspace}
               onClick={() => onNavigate("/app")}
             >
               Open workspace →

@@ -10,13 +10,34 @@ const execFileAsync = promisify(execFile);
 export const FFMPEG_BIN = process.env.CLIPFORGE_FFMPEG || 'ffmpeg';
 export const FFPROBE_BIN = process.env.CLIPFORGE_FFPROBE || 'ffprobe';
 
+const binaryCache = new Map<string, { ok: boolean; expiresAt: number }>();
+const binaryInflight = new Map<string, Promise<boolean>>();
+const BINARY_CHECK_TTL_MS = 60_000;
+
 export async function checkBinary(bin: string): Promise<boolean> {
-  try {
-    await execFileAsync(bin, ['-version'], { timeout: 5000 });
-    return true;
-  } catch {
-    return false;
+  const now = Date.now();
+  const cached = binaryCache.get(bin);
+  if (cached && cached.expiresAt > now) {
+    return cached.ok;
   }
+  const existing = binaryInflight.get(bin);
+  if (existing) return existing;
+
+  const probe = (async () => {
+    try {
+      await execFileAsync(bin, ['-version'], { timeout: 5000 });
+      binaryCache.set(bin, { ok: true, expiresAt: Date.now() + BINARY_CHECK_TTL_MS });
+      return true;
+    } catch {
+      binaryCache.set(bin, { ok: false, expiresAt: Date.now() + BINARY_CHECK_TTL_MS });
+      return false;
+    } finally {
+      binaryInflight.delete(bin);
+    }
+  })();
+
+  binaryInflight.set(bin, probe);
+  return probe;
 }
 
 export async function probeVideo(filePath: string): Promise<VideoMetadata> {

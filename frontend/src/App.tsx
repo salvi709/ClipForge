@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   ArrowUpRight,
@@ -32,8 +32,9 @@ import DiscoveryPanel from "./DiscoveryPanel";
 import DeleteProjectDialog from "./DeleteProjectDialog";
 import { CategoryDisplay } from "./CategoryDisplay";
 import { useClipPreview } from "./useClipPreview";
-import SpeakerTimelinePanel from "./SpeakerTimelinePanel";
-import YouTubeLinkPanel from "./YouTubeLinkPanel";
+
+const SpeakerTimelinePanel = lazy(() => import("./SpeakerTimelinePanel"));
+const YouTubeLinkPanel = lazy(() => import("./YouTubeLinkPanel"));
 
 const labels = {
   queued: "Queued", extracting: "Extracting audio", loading_model: "Loading transcription model", saving: "Saving transcript", cancelled: "Cancelled",
@@ -79,7 +80,12 @@ export default function App({ onNavigateHome }: AppProps = {}) {
   const input = useRef<HTMLInputElement>(null);
   const video = useRef<HTMLVideoElement>(null);
   const uploadLock = useRef(false);
-  const project = projects.find((item) => item.id === selected);
+  const uploadingRef = useRef(false);
+  uploadingRef.current = uploading !== null;
+  const project = useMemo(
+    () => projects.find((item) => item.id === selected),
+    [projects, selected],
+  );
   const clipPreview = useClipPreview(video, project?.id);
   const previewClip = useCallback(async (start: number, end: number) => {
     video.current?.scrollIntoView({ block: "center" });
@@ -90,6 +96,18 @@ export default function App({ onNavigateHome }: AppProps = {}) {
     if (video.current) video.current.currentTime = start;
     setCurrentTime(start);
   }, [clipPreview.stop]);
+  const handleCategoryChange = useCallback(async () => {
+    const nextProjects = await api<Project[]>("/projects");
+    setProjects(nextProjects);
+  }, []);
+  const handleCancelProcessing = useCallback(async () => {
+    if (!project) return;
+    try {
+      await api(`/projects/${project.id}/cancel`, { method: "POST" });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Cancellation failed.");
+    }
+  }, [project?.id]);
 
   useEffect(() => {
     if (project)
@@ -101,8 +119,14 @@ export default function App({ onNavigateHome }: AppProps = {}) {
 
   useEffect(() => {
     let active = true;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+
     async function refresh() {
+      if (!active) return;
+      if (typeof document !== "undefined" && document.hidden) {
+        return;
+      }
+      let nextDelay = 1500;
       try {
         const [nextHealth, nextProjects] = await Promise.all([
           api<Health>("/health"),
@@ -113,16 +137,36 @@ export default function App({ onNavigateHome }: AppProps = {}) {
           const retained = nextProjects.filter((item) => !deletedIds.current.has(item.id));
           setProjects(previous => JSON.stringify(previous) === JSON.stringify(retained) ? previous : retained);
           setConnected(true);
+          const hasBusy = retained.some(busy) || uploadingRef.current;
+          nextDelay = hasBusy ? 1500 : 5000;
         }
       } catch {
-        if (active) setConnected(false);
+        if (active) {
+          setConnected(false);
+          nextDelay = 2500;
+        }
       }
-      if (active) timer = setTimeout(refresh, 1500);
+      if (active && (typeof document === "undefined" || !document.hidden)) {
+        timer = setTimeout(refresh, nextDelay);
+      }
+    }
+
+    const onVisibilityChange = () => {
+      if (!active || document.hidden) return;
+      if (timer) clearTimeout(timer);
+      void refresh();
+    };
+
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
     }
     void refresh();
     return () => {
       active = false;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
     };
   }, []);
 
@@ -259,10 +303,15 @@ export default function App({ onNavigateHome }: AppProps = {}) {
     }
   }
 
-  const segments =
-    (transcript?.sentences ?? transcript?.segments)?.filter((segment) =>
-      segment.text.toLowerCase().includes(query.toLowerCase()),
-    ) ?? [];
+  const segments = useMemo(() => {
+    const source = transcript?.sentences ?? transcript?.segments;
+    if (!source) return [];
+    const normalizedQuery = query.trim().toLowerCase();
+    if (!normalizedQuery) return source;
+    return source.filter((segment) =>
+      segment.text.toLowerCase().includes(normalizedQuery),
+    );
+  }, [transcript, query]);
   const stage = project
     ? ["queued", "extracting", "transcribing", "completed"].indexOf(
         project.status === "loading_model" ? "transcribing" : project.status === "saving" ? "transcribing" : project.status,
@@ -503,12 +552,14 @@ export default function App({ onNavigateHome }: AppProps = {}) {
             </>
           )}
           {activeTab === "youtube" && !project && (
-            <YouTubeLinkPanel
-              onProjectCreated={(projectId) => {
-                setSelected(projectId);
-                setActiveTab("upload");
-              }}
-            />
+            <Suspense fallback={null}>
+              <YouTubeLinkPanel
+                onProjectCreated={(projectId) => {
+                  setSelected(projectId);
+                  setActiveTab("upload");
+                }}
+              />
+            </Suspense>
           )}
           <input
             ref={input}
@@ -585,9 +636,10 @@ export default function App({ onNavigateHome }: AppProps = {}) {
                       controls
                       preload="metadata"
                       src={`/api/projects/${project.id}/video`}
-                      onTimeUpdate={(event) =>
-                        setCurrentTime(event.currentTarget.currentTime)
-                      }
+                      onTimeUpdate={(event) => {
+                        const quantized = Math.round(event.currentTarget.currentTime * 4) / 4;
+                        setCurrentTime((prev) => (prev === quantized ? prev : quantized));
+                      }}
                       onError={() => setVideoError(true)}
                     />
                   </div>
@@ -708,7 +760,7 @@ export default function App({ onNavigateHome }: AppProps = {}) {
                     <span />
                   </div>
                 )}
-                {project && <ProcessingStatus project={project} connected={connected} onCancel={async () => { try { await api(`/projects/${project.id}/cancel`, {method: "POST"}); } catch (reason) { setError(reason instanceof Error ? reason.message : "Cancellation failed."); } }} />}
+                {project && <ProcessingStatus project={project} connected={connected} onCancel={handleCancelProcessing} />}
                 {project?.warning && (
                   <p className="warning-text">{project.warning}</p>
                 )}
@@ -842,11 +894,7 @@ export default function App({ onNavigateHome }: AppProps = {}) {
               userCategory={project.user_category}
               confidence={project.category_confidence ? parseFloat(project.category_confidence) : undefined}
               contentProfile={project.content_profile}
-              onCategoryChange={async () => {
-                // Refresh project list to get updated category
-                const nextProjects = await api<Project[]>("/projects");
-                setProjects(nextProjects);
-              }}
+              onCategoryChange={handleCategoryChange}
             />
           )}
           {project && (
@@ -864,10 +912,12 @@ export default function App({ onNavigateHome }: AppProps = {}) {
             />
           )}
           {project && project.status === "completed" && (
-            <SpeakerTimelinePanel
-              projectId={project.id}
-              duration={project.metadata?.duration ?? 0}
-            />
+            <Suspense fallback={null}>
+              <SpeakerTimelinePanel
+                projectId={project.id}
+                duration={project.metadata?.duration ?? 0}
+              />
+            </Suspense>
           )}
           <footer className="workspace-footer">
             <span>

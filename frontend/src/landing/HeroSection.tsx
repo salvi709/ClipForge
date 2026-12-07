@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { HERO_MOMENTS, LandingRoute } from "./landingData";
+import { prefetchWorkspace } from "../RootRouter";
 
 interface HeroSectionProps {
   onNavigate: (route: LandingRoute, hash?: string) => void;
@@ -49,6 +50,8 @@ export default function HeroSection({ onNavigate }: HeroSectionProps) {
             <button
               type="button"
               className="primary cf-btn-lg"
+              onMouseEnter={prefetchWorkspace}
+              onFocus={prefetchWorkspace}
               onClick={() => onNavigate("/app")}
             >
               Explore ClipForge <ArrowUpRight size={16} />

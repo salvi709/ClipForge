@@ -2946,11 +2946,21 @@ button:active:not(:disabled) { transform: translateY(1px); }
   margin: 0 6px;
 }
 
+.cf-route-fallback {
+  min-height: 100vh;
+  background: #101113;
+}
+
 .cf-reveal {
   opacity: 1;
   transform: translateY(0);
-  transition: opacity 0.65s cubic-bezier(0.16, 1, 0.3, 1),
-    transform 0.65s cubic-bezier(0.16, 1, 0.3, 1);
+  transition: opacity 0.55s cubic-bezier(0.16, 1, 0.3, 1),
+    transform 0.55s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.cf-reveal.cf-reveal-pending {
+  opacity: 0;
+  transform: translateY(14px);
 }
 
 /* Sticky Top Bar */
@@ -3183,11 +3193,10 @@ button:active:not(:disabled) { transform: translateY(1px); }
 }
 
 .cf-float-card {
-  background: rgba(24, 26, 29, 0.92);
+  background: rgba(22, 24, 28, 0.96);
   border: 1px solid #2f3338;
   border-radius: 8px;
   box-shadow: 0 22px 54px rgba(0, 0, 0, 0.52);
-  backdrop-filter: blur(10px);
   transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1),
     border-color 0.22s cubic-bezier(0.16, 1, 0.3, 1);
 }
@@ -3558,6 +3567,8 @@ button:active:not(:disabled) { transform: translateY(1px); }
   padding: 78px 0 86px;
   background: #121417;
   border-bottom: 1px solid #202327;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
 }
 
 .cf-interlude-header {
@@ -3705,6 +3716,8 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .cf-section {
   padding: 94px 0;
   border-bottom: 1px solid #202327;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 640px;
 }
 
 .cf-section-alt {
@@ -4194,6 +4207,8 @@ button:active:not(:disabled) { transform: translateY(1px); }
   overflow: hidden;
   border-bottom: 1px solid #202327;
   text-align: center;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
 }
 
 .cf-cta-ambient {
@@ -4261,6 +4276,8 @@ button:active:not(:disabled) { transform: translateY(1px); }
 .cf-footer {
   padding: 52px 0 32px;
   background: #101113;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 280px;
 }
 
 .cf-footer-grid {

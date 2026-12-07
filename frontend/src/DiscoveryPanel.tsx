@@ -1,4 +1,4 @@
-import { Fragment, memo, useEffect, useRef, useState } from "react";
+import { Fragment, lazy, memo, Suspense, useEffect, useRef, useState } from "react";
 import {
   BarChart3,
   Bookmark,
@@ -36,7 +36,8 @@ import {
   deleteManualClip,
   getFeedbackStats,
 } from "./api";
-import ClipEnhancementPanel from "./ClipEnhancementPanel";
+
+const ClipEnhancementPanel = lazy(() => import("./ClipEnhancementPanel"));
 
 const stages: Record<string, string> = {
   queued: "Waiting for local engine",
@@ -127,9 +128,10 @@ function DiscoveryPanel({
   useEffect(() => {
     if (!ready) return;
     let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     const controller = new AbortController();
     async function refresh() {
+      if (!alive || (typeof document !== "undefined" && document.hidden)) return;
       const version = revision.current;
       let delay = 10000;
       try {
@@ -158,33 +160,60 @@ function DiscoveryPanel({
           );
         delay = 3000;
       }
-      if (alive) timer = setTimeout(refresh, delay);
+      if (alive && (typeof document === "undefined" || !document.hidden)) {
+        timer = setTimeout(refresh, delay);
+      }
+    }
+    const onVisibilityChange = () => {
+      if (!alive || document.hidden) return;
+      if (timer) clearTimeout(timer);
+      void refresh();
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
     }
     void refresh();
     void loadFeedbackAndManual();
     return () => {
       alive = false;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
       controller.abort();
     };
   }, [projectId, ready, active]);
 
   useEffect(() => {
     let alive = true;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     async function check() {
+      if (!alive || (typeof document !== "undefined" && document.hidden)) return;
       try {
         const next = await api<DiscoveryHealth>("/discovery/health");
-        if (alive) setHealth(next);
+        if (alive) setHealth(previous => JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
       } catch {
         if (alive) setHealth(null);
       }
-      if (alive) timer = setTimeout(check, 10000);
+      if (alive && (typeof document === "undefined" || !document.hidden)) {
+        timer = setTimeout(check, 15000);
+      }
+    }
+    const onVisibilityChange = () => {
+      if (!alive || document.hidden) return;
+      if (timer) clearTimeout(timer);
+      void check();
+    };
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", onVisibilityChange);
     }
     void check();
     return () => {
       alive = false;
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
+      if (typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange);
+      }
     };
   }, []);
 
@@ -1037,11 +1066,13 @@ function ClipCard({
       )}
 
       {showEnhancement && (
-        <ClipEnhancementPanel
-          projectId={projectId}
-          clipId={clip.id}
-          onClose={() => setShowEnhancement(false)}
-        />
+        <Suspense fallback={null}>
+          <ClipEnhancementPanel
+            projectId={projectId}
+            clipId={clip.id}
+            onClose={() => setShowEnhancement(false)}
+          />
+        </Suspense>
       )}
     </article>
   );

@@ -26,19 +26,33 @@ export default function LandingPage({ onNavigate }: LandingPageProps) {
     const targets = Array.from(
       root.querySelectorAll<HTMLElement>(".cf-reveal"),
     );
+    const viewportCutoff = window.innerHeight * 0.96;
+    const pending: HTMLElement[] = [];
+
+    for (const el of targets) {
+      const rect = el.getBoundingClientRect();
+      if (rect.top > viewportCutoff) {
+        el.classList.add("cf-reveal-pending");
+        pending.push(el);
+      }
+    }
+
+    if (pending.length === 0) return;
+
     const observer = new IntersectionObserver(
       (entries) => {
         for (const entry of entries) {
           if (entry.isIntersecting) {
+            entry.target.classList.remove("cf-reveal-pending");
             entry.target.classList.add("is-visible");
             observer.unobserve(entry.target);
           }
         }
       },
-      { threshold: 0.12, rootMargin: "0px 0px -40px 0px" },
+      { threshold: 0.08, rootMargin: "0px 0px -32px 0px" },
     );
 
-    targets.forEach((el) => observer.observe(el));
+    pending.forEach((el) => observer.observe(el));
     return () => observer.disconnect();
   }, []);
 

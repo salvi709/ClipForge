@@ -1,5 +1,6 @@
 import { ArrowUpRight, Layers2 } from "lucide-react";
 import { LandingRoute } from "./landingData";
+import { prefetchLegal, prefetchWorkspace } from "../RootRouter";
 
 interface FinalCtaAndFooterProps {
   onNavigate: (route: LandingRoute, hash?: string) => void;
@@ -34,6 +35,8 @@ export default function FinalCtaAndFooter({
             <button
               type="button"
               className="primary cf-btn-lg"
+              onMouseEnter={prefetchWorkspace}
+              onFocus={prefetchWorkspace}
               onClick={() => onNavigate("/app")}
             >
               Start Exploring <ArrowUpRight size={16} />
@@ -104,6 +107,8 @@ export default function FinalCtaAndFooter({
               <li>
                 <a
                   href="/app"
+                  onMouseEnter={prefetchWorkspace}
+                  onFocus={prefetchWorkspace}
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate("/app");
@@ -121,6 +126,8 @@ export default function FinalCtaAndFooter({
               <li>
                 <a
                   href="/contact"
+                  onMouseEnter={prefetchLegal}
+                  onFocus={prefetchLegal}
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate("/contact");
@@ -132,6 +139,8 @@ export default function FinalCtaAndFooter({
               <li>
                 <a
                   href="/privacy"
+                  onMouseEnter={prefetchLegal}
+                  onFocus={prefetchLegal}
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate("/privacy");
@@ -143,6 +152,8 @@ export default function FinalCtaAndFooter({
               <li>
                 <a
                   href="/terms"
+                  onMouseEnter={prefetchLegal}
+                  onFocus={prefetchLegal}
                   onClick={(e) => {
                     e.preventDefault();
                     onNavigate("/terms");

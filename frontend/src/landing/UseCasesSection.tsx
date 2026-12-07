@@ -1,4 +1,5 @@
 import { COMPACT_USE_CASES, LandingRoute } from "./landingData";
+import { prefetchWorkspace } from "../RootRouter";
 
 interface UseCasesSectionProps {
   onNavigate: (route: LandingRoute, hash?: string) => void;
@@ -19,6 +20,8 @@ export default function UseCasesSection({ onNavigate }: UseCasesSectionProps) {
               key={item.id}
               type="button"
               className={`cf-cat-card cat-${item.id}`}
+              onMouseEnter={prefetchWorkspace}
+              onFocus={prefetchWorkspace}
               onClick={() => onNavigate("/app")}
             >
               <div className="cf-cat-visual" aria-hidden="true">

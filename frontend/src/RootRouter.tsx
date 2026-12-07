@@ -1,8 +1,27 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import App from "./App";
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import LandingPage from "./landing/LandingPage";
-import LegalAndInfoPage from "./landing/LegalAndInfoPage";
 import { LandingRoute } from "./landing/landingData";
+
+const loadApp = () => import("./App");
+const loadLegal = () => import("./landing/LegalAndInfoPage");
+
+const App = lazy(loadApp);
+const LegalAndInfoPage = lazy(loadLegal);
+
+let workspacePrefetched = false;
+let legalPrefetched = false;
+
+export function prefetchWorkspace() {
+  if (workspacePrefetched) return;
+  workspacePrefetched = true;
+  void loadApp();
+}
+
+export function prefetchLegal() {
+  if (legalPrefetched) return;
+  legalPrefetched = true;
+  void loadLegal();
+}
 
 function normalizeRoute(pathname: string): LandingRoute {
   if (pathname === "/app" || pathname.startsWith("/app/")) return "/app";
@@ -74,11 +93,19 @@ export default function RootRouter() {
   }, []);
 
   if (route === "/app") {
-    return <App onNavigateHome={() => navigate("/")} />;
+    return (
+      <Suspense fallback={<div className="cf-route-fallback" aria-busy="true" />}>
+        <App onNavigateHome={() => navigate("/")} />
+      </Suspense>
+    );
   }
 
   if (route === "/privacy" || route === "/terms" || route === "/contact") {
-    return <LegalAndInfoPage route={route} onNavigate={navigate} />;
+    return (
+      <Suspense fallback={<div className="cf-route-fallback" aria-busy="true" />}>
+        <LegalAndInfoPage route={route} onNavigate={navigate} />
+      </Suspense>
+    );
   }
 
   return <LandingPage onNavigate={navigate} />;
